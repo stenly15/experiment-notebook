@@ -98,8 +98,9 @@ def _from_text(expected_id: str, text: str) -> ExperimentNode:
     try:
         record = yaml.safe_load(header)
     except yaml.YAMLError as error:
-        reason = " ".join(str(error).split())
-        raise ValidationError(f"the YAML frontmatter cannot be read ({reason})") from error
+        mark = getattr(error, "problem_mark", None)
+        where = f" near line {mark.line + 2}" if mark else ""  # +2: counts from 0, after the fence
+        raise ValidationError(f"the YAML frontmatter cannot be read{where}") from error
     if not isinstance(record, dict):
         raise ValidationError("the YAML frontmatter is not a list of properties")
     if record.get("node_id") != expected_id:
