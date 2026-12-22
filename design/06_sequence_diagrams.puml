@@ -1,0 +1,160 @@
+@startuml sd_uc01_plan
+title UC-01 Plan an experiment
+actor Researcher
+participant "app (NiceGUI)" as UI
+participant NotebookService
+participant ExperimentGraph
+participant ExperimentNode
+participant NodeStorageRepository
+Researcher -> UI : fills in the plan form
+UI -> NotebookService : plan_experiment(title, parameters, notes)
+NotebookService -> NodeStorageRepository : stored_ids()
+NotebookService -> ExperimentGraph : next_id(reserved)
+create ExperimentNode
+NotebookService -> ExperimentNode : __init__(node_id, title, created_at, parameters, notes, parent_ids)
+alt title blank or bad parameter name
+  ExperimentNode --> UI : ValidationError
+else valid
+  NotebookService -> ExperimentGraph : add_node(node)
+  NotebookService -> NodeStorageRepository : save(node)
+  alt write fails
+    NodeStorageRepository --> NotebookService : StorageError
+    NotebookService -> NodeStorageRepository : load_graph()
+    NotebookService --> UI : StorageError
+  else written
+    NotebookService --> UI : node
+  end
+end
+@enduml
+
+@startuml sd_uc02_branch
+title UC-02 Branch an experiment
+actor Researcher
+participant "app (NiceGUI)" as UI
+participant NotebookService
+participant ExperimentGraph
+participant "parent: ExperimentNode" as ExperimentNode
+participant NodeStorageRepository
+Researcher -> UI : "Branch experiment"
+UI -> NotebookService : branch_experiment(parent_id, title, overrides)
+NotebookService -> ExperimentGraph : get_node(node_id)
+alt unknown parent
+  ExperimentGraph --> UI : NodeNotFoundError
+else found
+  NotebookService -> NodeStorageRepository : stored_ids()
+  NotebookService -> ExperimentGraph : next_id(reserved)
+  NotebookService -> ExperimentNode : branch_child(node_id, title, created_at, overrides)
+  ExperimentNode --> NotebookService : child (PLANNED)
+  NotebookService -> ExperimentGraph : add_node(node)
+  ExperimentGraph -> ExperimentNode : _attach_child(child_id)
+  NotebookService -> NodeStorageRepository : save(node)
+  NotebookService --> UI : child
+end
+@enduml
+
+@startuml sd_uc03_complete
+title UC-03 Run and complete an experiment
+actor Researcher
+participant "app (NiceGUI)" as UI
+participant NotebookService
+participant ExperimentGraph
+participant ExperimentNode
+participant NodeStorageRepository
+Researcher -> UI : "Start"
+UI -> NotebookService : start(node_id)
+NotebookService -> ExperimentGraph : get_node(node_id)
+NotebookService -> ExperimentNode : start()
+NotebookService -> NodeStorageRepository : save(node)
+Researcher -> UI : fills in results
+UI -> NotebookService : record_results(node_id, results)
+NotebookService -> ExperimentNode : record_results(results)
+NotebookService -> NodeStorageRepository : save(node)
+Researcher -> UI : "Complete"
+UI -> NotebookService : complete(node_id)
+NotebookService -> ExperimentNode : complete(at)
+alt results empty
+  ExperimentNode --> UI : MissingResultsError
+else at least one result
+  NotebookService -> NodeStorageRepository : save(node)
+  NotebookService --> UI : node is COMPLETED
+end
+@enduml
+
+@startuml sd_uc04_abandon
+title UC-04 Abandon an experiment
+actor Researcher
+participant "app (NiceGUI)" as UI
+participant NotebookService
+participant ExperimentGraph
+participant ExperimentNode
+participant NodeStorageRepository
+Researcher -> UI : "Abandon", types a reason
+UI -> NotebookService : abandon(node_id, reason)
+NotebookService -> ExperimentGraph : get_node(node_id)
+NotebookService -> ExperimentNode : abandon(reason)
+alt already final
+  ExperimentNode --> UI : InvalidTransitionError
+else reason blank
+  ExperimentNode --> UI : MissingReasonError
+else allowed
+  NotebookService -> NodeStorageRepository : save(node)
+  NotebookService --> UI : node is ABANDONED
+end
+@enduml
+
+@startuml sd_uc05_link
+title UC-05 Link experiments
+actor Researcher
+participant "app (NiceGUI)" as UI
+participant NotebookService
+participant ExperimentGraph
+participant ExperimentNode
+participant NodeStorageRepository
+Researcher -> UI : picks an additional parent
+UI -> NotebookService : link_parent(node_id, parent_id)
+NotebookService -> ExperimentGraph : add_link(parent_id, child_id)
+ExperimentGraph -> ExperimentGraph : would_create_cycle(parent_id, child_id)
+alt closes a cycle or links to itself
+  ExperimentGraph --> UI : CycleDetectedError
+else acyclic
+  ExperimentGraph -> ExperimentNode : _attach_parent(parent_id)
+  ExperimentGraph -> ExperimentNode : _attach_child(child_id)
+  NotebookService -> NodeStorageRepository : save(node)
+  NotebookService --> UI : graph updated
+end
+@enduml
+
+@startuml sd_uc06_open_search
+title UC-06 Open the notebook and find experiments
+actor Researcher
+participant "app (NiceGUI)" as UI
+participant NotebookService
+participant NodeStorageRepository
+participant ExperimentGraph
+participant ExperimentNode
+participant SearchCriteria
+participant GraphSearchEngine
+participant PropertyFilter
+Researcher -> UI : opens the app
+UI -> NotebookService : open()
+NotebookService -> NodeStorageRepository : load_graph()
+loop every .md file, in id order
+  NodeStorageRepository -> ExperimentNode : restore(node_id, title, created_at, parameters, notes, parent_ids, status, results, executed_at, abandon_reason)
+  NodeStorageRepository -> ExperimentGraph : add_node(node)
+  opt unreadable, breaks an invariant or closes a cycle
+    NodeStorageRepository -> NodeStorageRepository : note in load_issues, skip the file
+  end
+end
+UI -> NotebookService : planned_backlog()
+Researcher -> UI : types a query
+UI -> NotebookService : search(query)
+NotebookService -> SearchCriteria : parse(query)
+alt malformed query
+  SearchCriteria --> UI : InvalidQueryError
+else valid
+  NotebookService -> ExperimentGraph : search(criteria)
+  ExperimentGraph -> GraphSearchEngine : search(nodes, criteria)
+  GraphSearchEngine -> PropertyFilter : matches(node)
+  NotebookService --> UI : matching nodes
+end
+@enduml

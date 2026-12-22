@@ -1,0 +1,31 @@
+@startuml state_diagram
+title ExperimentNode lifecycle
+skinparam shadowing false
+hide empty description
+
+[*] --> PLANNED : __init__() / branch_child()
+PLANNED --> PLANNED : edit_plan(title, parameters)
+PLANNED --> IN_PROGRESS : start()
+IN_PROGRESS --> IN_PROGRESS : record_results(results)
+IN_PROGRESS --> COMPLETED : complete(at) [results not empty] / executed_at = at
+PLANNED --> ABANDONED : abandon(reason) [reason not blank]
+IN_PROGRESS --> ABANDONED : abandon(reason) [reason not blank]
+COMPLETED --> [*]
+ABANDONED --> [*]
+
+note right of PLANNED
+  results are empty (INV-4)
+end note
+note right of COMPLETED
+  parameters, results and executed_at are frozen
+  edit_plan -> ParametersLockedError
+  record_results -> ResultsLockedError
+end note
+note bottom of ABANDONED
+  Guard failures leave the state unchanged:
+  event not drawn here -> InvalidTransitionError
+  complete without results -> MissingResultsError
+  abandon without reason -> MissingReasonError
+  edit_notes(notes) is allowed in every state
+end note
+@enduml

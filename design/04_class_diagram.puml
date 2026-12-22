@@ -1,0 +1,144 @@
+@startuml class_diagram
+title Graph-Based Experimenters' Notebook: domain classes (src/domain)
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam linetype ortho
+hide empty members
+
+enum NodeStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+class ExperimentNode {
+  +node_id: str {readOnly}
+  +title: str {readOnly}
+  +created_at: datetime {readOnly}
+  +executed_at: datetime | None {readOnly}
+  +status: NodeStatus {readOnly}
+  +parameters: dict[str, Any] {readOnly}
+  +results: dict[str, Any] {readOnly}
+  +notes: str {readOnly}
+  +abandon_reason: str {readOnly}
+  +parent_ids: tuple[str, ...] {readOnly}
+  +child_ids: tuple[str, ...] {readOnly}
+  +__init__(node_id: str, title: str, created_at: datetime, parameters: dict[str, Any], notes: str, parent_ids: tuple[str, ...])
+  +{static} restore(node_id: str, title: str, created_at: datetime, parameters: dict[str, Any], notes: str, parent_ids: tuple[str, ...], status: NodeStatus, results: dict[str, Any], executed_at: datetime | None, abandon_reason: str): ExperimentNode
+  +edit_plan(title: str, parameters: dict[str, Any]): None
+  +edit_notes(notes: str): None
+  +start(): None
+  +record_results(results: dict[str, Any]): None
+  +complete(): None
+  +abandon(reason: str): None
+  +can_transition_to(target: NodeStatus): bool
+  +branch_child(node_id: str, title: str, created_at: datetime, overrides: dict[str, Any]): ExperimentNode
+  +diff_parameters(other: ExperimentNode): dict[str, tuple[Any, Any]]
+  ~_attach_parent(parent_id: str): None
+  ~_detach_parent(parent_id: str): None
+  ~_attach_child(child_id: str): None
+  ~_detach_child(child_id: str): None
+}
+
+class ExperimentGraph {
+  +nodes: tuple[ExperimentNode, ...] {readOnly}
+  +add_node(node: ExperimentNode): None
+  +get_node(node_id: str): ExperimentNode
+  +add_link(parent_id: str, child_id: str): None
+  +remove_link(parent_id: str, child_id: str): None
+  +next_id(reserved: set[str]): str
+  +search(criteria: SearchCriteria): list[ExperimentNode]
+}
+
+class SearchCriteria <<value object>> {
+  +keywords: tuple[str, ...]
+  +statuses: frozenset[NodeStatus]
+  +filters: tuple[PropertyFilter, ...]
+  +{static} parse(query: str): SearchCriteria
+}
+
+class PropertyFilter <<value object>> {
+  +scope: str
+  +key: str
+  +operator: str
+  +value: Any
+  +matches(node: ExperimentNode): bool
+}
+
+class GraphSearchEngine <<service>> {
+  +search(nodes: tuple[ExperimentNode, ...], criteria: SearchCriteria): list[ExperimentNode]
+}
+
+class NodeStorageRepository <<repository>> {
+  +folder: Path {readOnly}
+  +load_issues: tuple[str, ...] {readOnly}
+  +__init__(folder: Path)
+  +save(node: ExperimentNode): None
+  +load_graph(): ExperimentGraph
+  +stored_ids(): set[str]
+}
+
+class NotebookService <<controller>> {
+  +nodes: tuple[ExperimentNode, ...] {readOnly}
+  +load_issues: tuple[str, ...] {readOnly}
+  +__init__(repository: NodeStorageRepository, clock: Callable[[], datetime])
+  +open(): None
+  +get_node(node_id: str): ExperimentNode
+  +plan_experiment(title: str, parameters: dict[str, Any], notes: str): ExperimentNode
+  +edit_plan(node_id: str, title: str, parameters: dict[str, Any]): None
+  +edit_notes(node_id: str, notes: str): None
+  +branch_experiment(parent_id: str, title: str, overrides: dict[str, Any]): ExperimentNode
+  +start(node_id: str): None
+  +record_results(node_id: str, results: dict[str, Any]): None
+  +complete(node_id: str): None
+  +abandon(node_id: str, reason: str): None
+  +link_parent(node_id: str, parent_id: str): None
+  +unlink_parent(node_id: str, parent_id: str): None
+  +search(query: str): list[ExperimentNode]
+  +planned_backlog(): list[ExperimentNode]
+}
+
+class values <<utility>> {
+  +{static} parse_scalar(text: str): Any
+  +{static} format_scalar(value: Any): str
+  +{static} clean_properties(properties: dict[str, Any]): dict[str, Any]
+}
+
+abstract class NotebookError
+class ValidationError
+class NodeNotFoundError
+class InvalidTransitionError
+class MissingResultsError
+class MissingReasonError
+class ParametersLockedError
+class ResultsLockedError
+class CycleDetectedError
+class InvalidQueryError
+class StorageError
+
+ExperimentGraph "1" *-- "0..*" ExperimentNode : holds
+ExperimentNode "0..*" --> "0..*" ExperimentNode : parent of
+ExperimentNode --> "1" NodeStatus
+ExperimentGraph ..> GraphSearchEngine : delegates search
+GraphSearchEngine ..> SearchCriteria
+SearchCriteria "1" *-- "0..*" PropertyFilter
+PropertyFilter ..> ExperimentNode : tests
+NodeStorageRepository ..> ExperimentGraph : rebuilds
+NodeStorageRepository ..> ExperimentNode : reads and writes
+NotebookService "1" --> "1" NodeStorageRepository
+NotebookService "1" --> "1" ExperimentGraph
+ExperimentNode ..> values
+SearchCriteria ..> values
+
+NotebookError <|-- ValidationError
+NotebookError <|-- NodeNotFoundError
+NotebookError <|-- InvalidTransitionError
+NotebookError <|-- MissingResultsError
+NotebookError <|-- MissingReasonError
+NotebookError <|-- ParametersLockedError
+NotebookError <|-- ResultsLockedError
+NotebookError <|-- CycleDetectedError
+NotebookError <|-- InvalidQueryError
+NotebookError <|-- StorageError
+@enduml
