@@ -3,7 +3,7 @@ title ExperimentNode lifecycle
 skinparam shadowing false
 hide empty description
 
-[*] --> PLANNED : __init__() / branch_child()
+[*] --> PLANNED : new or branch_child
 PLANNED --> PLANNED : edit_plan(title, parameters)
 PLANNED --> IN_PROGRESS : start()
 IN_PROGRESS --> IN_PROGRESS : record_results(results)
@@ -13,7 +13,7 @@ IN_PROGRESS --> ABANDONED : abandon(reason) [reason not blank]
 COMPLETED --> [*]
 ABANDONED --> [*]
 
-note right of PLANNED
+note left of PLANNED
   results are empty (INV-4)
 end note
 note right of COMPLETED

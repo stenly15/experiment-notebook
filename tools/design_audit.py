@@ -45,7 +45,7 @@ def parse_class_diagram(path: Path = DESIGN / "04_class_diagram.puml") -> dict:
             if current["kind"] == "enum":
                 current["literals"].append(line)
                 continue
-            body = re.sub(r"\{(static|readOnly)\}", "", line.lstrip("+-~#")).strip()
+            body = re.sub(r"\{(static|readOnly)\}", "", line.lstrip("+-~# ")).strip()
             method = re.match(r"(\w+)\((.*)\)(?::\s*(.+))?$", body)
             if method:
                 current["methods"][method[1]] = {
@@ -76,7 +76,7 @@ def audit() -> list[str]:
     for line in read("06_sequence_diagrams.puml").splitlines():
         if line.startswith("@startuml"):
             diagram = line.split()[1]
-        call = re.match(r"\s*(\w+) -> (\w+) : (\w+)\((.*)\)\s*$", line)
+        call = re.match(r"\s*(\w+) -> (\w+) : ~?(\w+)\((.*)\)\s*$", line)
         if call and call[2] in classes:
             _, target, name, args = call.groups()
             called.add((target, name))

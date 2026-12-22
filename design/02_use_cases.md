@@ -22,7 +22,7 @@ UC-06 is that the notebook is open.
   1. The researcher selects a node and chooses "Branch experiment".
   2. The researcher gives a title and only the parameters that differ.
   3. The system creates a `PLANNED` child with the parent's parameters plus the changes.
-  4. The system saves the child and shows it linked under the parent.
+  4. The system saves the child and shows it linked under the parent, with the parameters that changed.
 - **Exceptions**
   - 1x. The parent does not exist: `NodeNotFoundError`.
   - 2x. Empty title or unusable parameter name: `ValidationError`, no child is created.
@@ -55,10 +55,10 @@ UC-06 is that the notebook is open.
 - **Main flow**
   1. The researcher selects a node and picks another node as an additional parent.
   2. The system checks that the link closes no cycle, adds it and saves the child node.
-- **Alternative 1a, remove a link:** the researcher picks an existing parent; the system removes the link and saves.
+- **Alternative 1a, remove a link:** the researcher picks an existing parent; the system removes the link and saves. This also works for a parent whose file is missing.
 - **Exceptions**
   - 2x. The link would close a cycle, or links a node to itself: `CycleDetectedError`; the graph does not change.
-  - 2y. Either node does not exist: `NodeNotFoundError`.
+  - 2y. Either node does not exist, or the link to remove does not exist: `NodeNotFoundError`.
 - **Postcondition:** the graph is still acyclic. Invariant: INV-1.
 
 ## UC-06 Open the notebook and find experiments

@@ -2,7 +2,7 @@
 title Graph-Based Experimenters' Notebook: domain classes (src/domain)
 skinparam classAttributeIconSize 0
 skinparam shadowing false
-skinparam linetype ortho
+skinparam wrapWidth 620
 hide empty members
 
 enum NodeStatus {
@@ -24,21 +24,23 @@ class ExperimentNode {
   +abandon_reason: str {readOnly}
   +parent_ids: tuple[str, ...] {readOnly}
   +child_ids: tuple[str, ...] {readOnly}
+  +can_edit_plan: bool {readOnly}
+  +can_record_results: bool {readOnly}
   +__init__(node_id: str, title: str, created_at: datetime, parameters: dict[str, Any], notes: str, parent_ids: tuple[str, ...])
   +{static} restore(node_id: str, title: str, created_at: datetime, parameters: dict[str, Any], notes: str, parent_ids: tuple[str, ...], status: NodeStatus, results: dict[str, Any], executed_at: datetime | None, abandon_reason: str): ExperimentNode
   +edit_plan(title: str, parameters: dict[str, Any]): None
   +edit_notes(notes: str): None
   +start(): None
   +record_results(results: dict[str, Any]): None
-  +complete(): None
+  +complete(at: datetime): None
   +abandon(reason: str): None
   +can_transition_to(target: NodeStatus): bool
   +branch_child(node_id: str, title: str, created_at: datetime, overrides: dict[str, Any]): ExperimentNode
   +diff_parameters(other: ExperimentNode): dict[str, tuple[Any, Any]]
-  ~_attach_parent(parent_id: str): None
-  ~_detach_parent(parent_id: str): None
-  ~_attach_child(child_id: str): None
-  ~_detach_child(child_id: str): None
+  ~ _attach_parent(parent_id: str): None
+  ~ _detach_parent(parent_id: str): None
+  ~ _attach_child(child_id: str): None
+  ~ _detach_child(child_id: str): None
 }
 
 class ExperimentGraph {
@@ -47,6 +49,7 @@ class ExperimentGraph {
   +get_node(node_id: str): ExperimentNode
   +add_link(parent_id: str, child_id: str): None
   +remove_link(parent_id: str, child_id: str): None
+  +would_create_cycle(parent_id: str, child_id: str): bool
   +next_id(reserved: set[str]): str
   +search(criteria: SearchCriteria): list[ExperimentNode]
 }
@@ -105,6 +108,28 @@ class values <<utility>> {
   +{static} clean_properties(properties: dict[str, Any]): dict[str, Any]
 }
 
+ExperimentGraph "1" *-- "0..*" ExperimentNode : holds
+ExperimentNode "0..*" --> "0..*" ExperimentNode : parent of
+ExperimentNode --> "1" NodeStatus
+ExperimentGraph ..> GraphSearchEngine : delegates search
+GraphSearchEngine ..> SearchCriteria
+NotebookService ..> SearchCriteria : parses query
+SearchCriteria "1" *-- "0..*" PropertyFilter
+PropertyFilter ..> ExperimentNode : tests
+NodeStorageRepository ..> ExperimentGraph : rebuilds
+NodeStorageRepository ..> ExperimentNode : reads and writes
+NotebookService "1" --> "1" NodeStorageRepository
+NotebookService "1" --> "1" ExperimentGraph
+ExperimentNode ..> values
+SearchCriteria ..> values
+@enduml
+
+@startuml error_diagram
+title Domain errors (src/domain/errors.py)
+skinparam shadowing false
+hide empty members
+left to right direction
+
 abstract class NotebookError
 class ValidationError
 class NodeNotFoundError
@@ -116,20 +141,6 @@ class ResultsLockedError
 class CycleDetectedError
 class InvalidQueryError
 class StorageError
-
-ExperimentGraph "1" *-- "0..*" ExperimentNode : holds
-ExperimentNode "0..*" --> "0..*" ExperimentNode : parent of
-ExperimentNode --> "1" NodeStatus
-ExperimentGraph ..> GraphSearchEngine : delegates search
-GraphSearchEngine ..> SearchCriteria
-SearchCriteria "1" *-- "0..*" PropertyFilter
-PropertyFilter ..> ExperimentNode : tests
-NodeStorageRepository ..> ExperimentGraph : rebuilds
-NodeStorageRepository ..> ExperimentNode : reads and writes
-NotebookService "1" --> "1" NodeStorageRepository
-NotebookService "1" --> "1" ExperimentGraph
-ExperimentNode ..> values
-SearchCriteria ..> values
 
 NotebookError <|-- ValidationError
 NotebookError <|-- NodeNotFoundError

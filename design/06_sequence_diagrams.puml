@@ -11,7 +11,7 @@ UI -> NotebookService : plan_experiment(title, parameters, notes)
 NotebookService -> NodeStorageRepository : stored_ids()
 NotebookService -> ExperimentGraph : next_id(reserved)
 create ExperimentNode
-NotebookService -> ExperimentNode : __init__(node_id, title, created_at, parameters, notes, parent_ids)
+NotebookService -> ExperimentNode : ~__init__(node_id, title, created_at, parameters, notes, parent_ids)
 alt title blank or bad parameter name
   ExperimentNode --> UI : ValidationError
 else valid
@@ -24,6 +24,21 @@ else valid
   else written
     NotebookService --> UI : node
   end
+end
+opt alternative 2a, edit the plan
+  UI -> NotebookService : edit_plan(node_id, title, parameters)
+  NotebookService -> ExperimentGraph : get_node(node_id)
+  NotebookService -> ExperimentNode : edit_plan(title, parameters)
+  alt node is not PLANNED
+    ExperimentNode --> UI : ParametersLockedError
+  else PLANNED
+    NotebookService -> NodeStorageRepository : save(node)
+  end
+end
+opt alternative 2a, edit the notes (any state)
+  UI -> NotebookService : edit_notes(node_id, notes)
+  NotebookService -> ExperimentNode : edit_notes(notes)
+  NotebookService -> NodeStorageRepository : save(node)
 end
 @enduml
 
@@ -44,11 +59,17 @@ else found
   NotebookService -> NodeStorageRepository : stored_ids()
   NotebookService -> ExperimentGraph : next_id(reserved)
   NotebookService -> ExperimentNode : branch_child(node_id, title, created_at, overrides)
-  ExperimentNode --> NotebookService : child (PLANNED)
-  NotebookService -> ExperimentGraph : add_node(node)
-  ExperimentGraph -> ExperimentNode : _attach_child(child_id)
-  NotebookService -> NodeStorageRepository : save(node)
-  NotebookService --> UI : child
+  alt title blank or bad parameter name
+    ExperimentNode --> UI : ValidationError
+  else valid
+    ExperimentNode --> NotebookService : child (PLANNED)
+    NotebookService -> ExperimentGraph : add_node(node)
+    ExperimentGraph -> ExperimentNode : _attach_child(child_id)
+    NotebookService -> NodeStorageRepository : save(node)
+    NotebookService --> UI : child
+    UI -> NotebookService : get_node(node_id)
+    UI -> ExperimentNode : diff_parameters(other)
+  end
 end
 @enduml
 
@@ -64,11 +85,19 @@ Researcher -> UI : "Start"
 UI -> NotebookService : start(node_id)
 NotebookService -> ExperimentGraph : get_node(node_id)
 NotebookService -> ExperimentNode : start()
-NotebookService -> NodeStorageRepository : save(node)
+alt node is not PLANNED
+  ExperimentNode --> UI : InvalidTransitionError
+else PLANNED
+  NotebookService -> NodeStorageRepository : save(node)
+end
 Researcher -> UI : fills in results
 UI -> NotebookService : record_results(node_id, results)
 NotebookService -> ExperimentNode : record_results(results)
-NotebookService -> NodeStorageRepository : save(node)
+alt node is not IN_PROGRESS
+  ExperimentNode --> UI : ResultsLockedError
+else IN_PROGRESS
+  NotebookService -> NodeStorageRepository : save(node)
+end
 Researcher -> UI : "Complete"
 UI -> NotebookService : complete(node_id)
 NotebookService -> ExperimentNode : complete(at)
@@ -114,13 +143,22 @@ Researcher -> UI : picks an additional parent
 UI -> NotebookService : link_parent(node_id, parent_id)
 NotebookService -> ExperimentGraph : add_link(parent_id, child_id)
 ExperimentGraph -> ExperimentGraph : would_create_cycle(parent_id, child_id)
-alt closes a cycle or links to itself
+alt either node is unknown
+  ExperimentGraph --> UI : NodeNotFoundError
+else closes a cycle or links to itself
   ExperimentGraph --> UI : CycleDetectedError
 else acyclic
   ExperimentGraph -> ExperimentNode : _attach_parent(parent_id)
   ExperimentGraph -> ExperimentNode : _attach_child(child_id)
   NotebookService -> NodeStorageRepository : save(node)
   NotebookService --> UI : graph updated
+end
+opt alternative 1a, remove a link
+  UI -> NotebookService : unlink_parent(node_id, parent_id)
+  NotebookService -> ExperimentGraph : remove_link(parent_id, child_id)
+  ExperimentGraph -> ExperimentNode : _detach_parent(parent_id)
+  ExperimentGraph -> ExperimentNode : _detach_child(child_id)
+  NotebookService -> NodeStorageRepository : save(node)
 end
 @enduml
 
@@ -145,6 +183,7 @@ loop every .md file, in id order
     NodeStorageRepository -> NodeStorageRepository : note in load_issues, skip the file
   end
 end
+NodeStorageRepository -> NodeStorageRepository : note parents that are not loaded in load_issues
 UI -> NotebookService : planned_backlog()
 Researcher -> UI : types a query
 UI -> NotebookService : search(query)

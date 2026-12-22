@@ -12,7 +12,7 @@ at least one test whose name starts with its id, for example `test_tc14_...`.
 | TC-05 | INV-3, INV-4 | Change the returned `parameters` or `results` directly | The node is not affected |
 | TC-06 | UC-01 3x, P-3 | Writing the file fails | `StorageError`; memory equals disk; the old file is whole |
 | TC-07 | INV-8, P-4 | Plan a node when an unreadable file already uses the next id | A higher id is used; the unreadable file is untouched |
-| TC-08 | UC-02, INV-7 | Branch with one changed parameter | `PLANNED` child inherits the rest; the parent is unchanged |
+| TC-08 | UC-02, INV-7 | Branch with one changed parameter | `PLANNED` child inherits the rest; the parent is unchanged; the difference lists only that parameter |
 | TC-09 | UC-02 | Branch from each of the four states | Always allowed |
 | TC-10 | UC-02 1x 2x | Unknown parent, or blank title | `NodeNotFoundError` / `ValidationError`, no child |
 | TC-11 | UC-03, INV-5 | Start, record, complete | `COMPLETED`, `executed_at` set |
@@ -24,7 +24,7 @@ at least one test whose name starts with its id, for example `test_tc14_...`.
 | TC-17 | UC-05 | Link a second parent | Parent and child both know the link, also after reload |
 | TC-18 | UC-05 2x, INV-1 | Link that closes a direct, indirect or self cycle | `CycleDetectedError`, graph unchanged |
 | TC-19 | UC-05 1a | Remove a link | Gone on both sides, also after reload |
-| TC-20 | UC-05 2y | Link or unlink an unknown node | `NodeNotFoundError` |
+| TC-20 | UC-05 2y | Link an unknown node; remove a link that does not exist | `NodeNotFoundError`; a link to a missing parent file can be removed |
 | TC-21 | P-1, P-2 | Save and reload a graph with nodes in all four states | Every field and edge is equal |
 | TC-22 | P-1, P-2 | Read a saved file as text | YAML frontmatter plus Markdown body; no child ids stored |
 | TC-23 | P-1 | Notes with `---` lines, Unicode and blank lines | Come back unchanged |
