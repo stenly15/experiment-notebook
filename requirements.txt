@@ -1,0 +1,3 @@
+pyyaml>=6.0
+nicegui>=3.3
+pytest>=8.0

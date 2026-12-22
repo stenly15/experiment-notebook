@@ -1,0 +1,16 @@
+[project]
+name = "experiment-notebook"
+version = "1.0.0"
+description = "Graph-based experimenters' notebook (OOAD capstone, option B)"
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6.0", "nicegui>=3.3"]
+
+[project.optional-dependencies]
+test = ["pytest>=8.0"]
+
+[tool.setuptools]
+packages = ["src", "src.domain", "src.ui"]
+
+[tool.pytest.ini_options]
+pythonpath = [".", "tools"]
+testpaths = ["tests"]
