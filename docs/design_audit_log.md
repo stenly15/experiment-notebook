@@ -24,6 +24,16 @@ Found by reading, not by the tool:
 | UC-05 did not say what happens when a link that does not exist is removed, or when the parent's file is missing | Specified in UC-05 and TC-20 |
 | UC-06 reported missing parents in the text but not in the sequence | Added to the sequence |
 
+## Second audit, after the stakeholder interview
+
+The interview of 23 December 2026 changed the design (`design/00_interview_guide.md`). The same tool was run
+on the changed documents before the tag `m2b-interview-update`: 0 mismatches. It now also checks the quality
+requirements Q-1 and Q-2 and the helper module `git_link`.
+
+Manual check M-01 was done on 24 December 2026 in Chrome at 390 x 844 pixels (a simulated phone, not a real
+one): plan, start, abandon, reopen, label, complete, branch and search all worked. A graph wider than the
+screen scrolls inside its own panel; the page itself does not scroll sideways.
+
 ## OpenCode PLAN mode
 
 The handout asks for this audit in OpenCode PLAN mode. **That run has not been done yet.** To do it,
