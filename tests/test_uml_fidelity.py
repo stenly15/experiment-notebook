@@ -7,7 +7,7 @@ import pkgutil
 from importlib import import_module
 
 import pytest
-from design_audit import audit, parse_class_diagram
+from design_audit import UTILITIES, audit, parse_class_diagram
 
 import src.domain as domain
 
@@ -21,7 +21,7 @@ CODE_CLASSES = {
     for name, cls in inspect.getmembers(module, inspect.isclass)
     if cls.__module__ == module.__name__
 }
-MODELED = {name for name in DIAGRAM if name != "values"}
+MODELED = {name for name in DIAGRAM if name not in UTILITIES}
 
 
 def test_tc30_design_documents_agree_with_each_other():
@@ -79,15 +79,15 @@ def test_tc30_same_methods_and_attributes(name):
         assert returns == (expected["returns"] or "None"), method
 
 
-def test_tc30_same_value_functions():
-    from src.domain import values
-
+@pytest.mark.parametrize("name", sorted(UTILITIES))
+def test_tc30_same_utility_functions(name):
+    module = import_module(f"src.domain.{name}")
     public = {
-        n for n, f in inspect.getmembers(values, inspect.isfunction)
-        if f.__module__ == values.__name__ and not n.startswith("_")
+        n for n, f in inspect.getmembers(module, inspect.isfunction)
+        if f.__module__ == module.__name__ and not n.startswith("_")
     }
-    assert public == set(DIAGRAM["values"]["methods"])
-    for name, expected in DIAGRAM["values"]["methods"].items():
-        assert signature(getattr(values, name)) == (
+    assert public == set(DIAGRAM[name]["methods"])
+    for function, expected in DIAGRAM[name]["methods"].items():
+        assert signature(getattr(module, function)) == (
             expected["params"], expected["types"], expected["returns"]
         )

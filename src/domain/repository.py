@@ -82,12 +82,17 @@ def _to_text(node: ExperimentNode) -> str:
         "status": node.status.value,
         "created_at": node.created_at.isoformat(),
         "executed_at": node.executed_at.isoformat() if node.executed_at else None,
+        "labels": list(node.labels),
         "parent_ids": list(node.parent_ids),
         "parameters": node.parameters,
         "results": node.results,
     }
     if node.abandon_reason:
         record["abandon_reason"] = node.abandon_reason
+    if node.abandoned_from:
+        record["abandoned_from"] = node.abandoned_from.value
+    if node.code_version:
+        record["code_version"] = node.code_version
     header = yaml.safe_dump(record, sort_keys=False, allow_unicode=True, width=1000)
     body = f"\n{node.notes}\n" if node.notes else ""
     return f"{_FENCE}\n{header}{_FENCE}\n{body}"
@@ -105,13 +110,11 @@ def _from_text(expected_id: str, text: str) -> ExperimentNode:
         raise ValidationError("the YAML frontmatter is not a list of properties")
     if record.get("node_id") != expected_id:
         raise ValidationError(f"its node_id is {record.get('node_id')!r}, not the file name")
-    try:
-        status = NodeStatus(record.get("status"))
-    except ValueError:
-        raise ValidationError(f"{record.get('status')!r} is not a status") from None
-    parents = record.get("parent_ids") or []
-    if not isinstance(parents, list):
-        raise ValidationError("parent_ids is not a list")
+    status = _to_status(record.get("status"))
+    abandoned_from = record.get("abandoned_from")
+    if abandoned_from is None and status is NodeStatus.ABANDONED:
+        # Files from before reopening existed. IN_PROGRESS keeps the parameters locked.
+        abandoned_from = NodeStatus.IN_PROGRESS.value
     executed_at = record.get("executed_at")
     return ExperimentNode.restore(
         node_id=expected_id,
@@ -119,12 +122,29 @@ def _from_text(expected_id: str, text: str) -> ExperimentNode:
         created_at=_to_time("created_at", record.get("created_at")),
         parameters=record.get("parameters") or {},
         notes=notes,
-        parent_ids=tuple(parents),
+        parent_ids=_to_tuple(record, "parent_ids"),
         status=status,
         results=record.get("results") or {},
         executed_at=None if executed_at is None else _to_time("executed_at", executed_at),
         abandon_reason=str(record.get("abandon_reason") or ""),
+        abandoned_from=None if abandoned_from is None else _to_status(abandoned_from),
+        labels=_to_tuple(record, "labels"),
+        code_version=str(record.get("code_version") or ""),
     )
+
+
+def _to_status(value: Any) -> NodeStatus:
+    try:
+        return NodeStatus(value)
+    except ValueError:
+        raise ValidationError(f"{value!r} is not a status") from None
+
+
+def _to_tuple(record: dict[str, Any], name: str) -> tuple[Any, ...]:
+    value = record.get(name) or []
+    if not isinstance(value, list):
+        raise ValidationError(f"{name} is not a list")
+    return tuple(value)
 
 
 def _split(text: str) -> tuple[str, str]:

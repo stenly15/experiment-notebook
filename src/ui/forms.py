@@ -1,4 +1,4 @@
-"""Convert between the text a researcher types (`name = value` lines) and a dictionary."""
+"""Convert between the text a researcher types and the values that the service expects."""
 
 from __future__ import annotations
 
@@ -24,3 +24,8 @@ def from_text(text: str) -> dict[str, Any]:
             raise ValidationError(f"Line {number}: {name} is already given above.")
         properties[name] = parse_scalar(value)
     return properties
+
+
+def to_labels(text: str) -> tuple[str, ...]:
+    """Labels are single words, so spaces and commas both separate them."""
+    return tuple(text.replace(",", " ").split())

@@ -43,12 +43,14 @@ def seed(folder: Path) -> None:
     low = service.branch_experiment(base.node_id, "Lower learning rate", {"learning_rate": 0.01})
     finish(low, accuracy=0.874, loss=0.39)
     service.edit_notes(low.node_id, "Smooth curve. Starts to overfit after epoch 30.")
+    service.edit_labels(low.node_id, ("candidate",))
     adam = service.branch_experiment(base.node_id, "Adam", {"optimizer": "adam"})
     service.start(adam.node_id)
     service.record_results(adam.node_id, {"loss": 2.31})
     service.abandon(adam.node_id, "Diverged in the first epoch; Adam needs a lower rate.")
     drop = service.branch_experiment(low.node_id, "Dropout 0.3", {"dropout": 0.3})
     finish(drop, accuracy=0.891, loss=0.34)
+    service.edit_labels(drop.node_id, ("best", "candidate"))
     slow = service.branch_experiment(
         adam.node_id, "Adam, low rate", {"learning_rate": 0.001}
     )

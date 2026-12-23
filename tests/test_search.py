@@ -25,6 +25,8 @@ def notebook(service):
     service.branch_experiment(adam.node_id, "High lr", {"lr": 1.0})
     service.abandon("exp-005", "Diverged at once")
     service.plan_experiment("Other idea", {"lr": "auto"})
+    service.edit_labels(low.node_id, ("best", "Paper"))
+    service.edit_labels(drop.node_id, ("paper", "best-guess"))
     return service
 
 
@@ -70,7 +72,23 @@ def test_tc27_search(notebook, query, expected):
 
 
 @pytest.mark.parametrize(
-    "query", ["status:done", "status:", "lr<", "<0.1", "lr<abc", 'lr=0.1 "open', "a:b<3"]
+    ("query", "expected"),
+    [
+        ("label:best", "2"),
+        ("label:PAPER", "24"),
+        ("label:paper label:best", "2"),
+        ("label:paper status:planned", "4"),
+        ("label:nosuch", ""),
+        ("paper", "24"),
+        ("best", "24"),
+    ],
+)
+def test_tc37_search_by_label(notebook, query, expected):
+    assert "".join(n.node_id[-1] for n in notebook.search(query)) == expected
+
+
+@pytest.mark.parametrize(
+    "query", ["label:", "label:a,b", "status:done", "status:", "lr<", "<0.1", "lr<abc", 'lr=0.1 "open', "a:b<3"]
 )
 def test_tc28_malformed_query(notebook, query):
     with pytest.raises(InvalidQueryError):

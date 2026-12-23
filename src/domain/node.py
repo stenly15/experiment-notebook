@@ -16,7 +16,7 @@ from .errors import (
     ResultsLockedError,
     ValidationError,
 )
-from .values import clean_properties
+from .values import clean_labels, clean_properties
 
 _NODE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
@@ -36,6 +36,7 @@ _TRANSITIONS = {
     NodeStatus.COMPLETED: set(),
     NodeStatus.ABANDONED: set(),
 }
+_CAN_BE_ABANDONED = (NodeStatus.PLANNED, NodeStatus.IN_PROGRESS)
 
 
 class ExperimentNode:
@@ -63,6 +64,9 @@ class ExperimentNode:
         self._results: dict[str, Any] = {}
         self._notes = str(notes)
         self._abandon_reason = ""
+        self._abandoned_from: NodeStatus | None = None
+        self._labels: tuple[str, ...] = ()
+        self._code_version = ""
         self._parent_ids = list(dict.fromkeys(parent_ids))
         self._child_ids: list[str] = []
 
@@ -79,12 +83,19 @@ class ExperimentNode:
         results: dict[str, Any],
         executed_at: datetime | None,
         abandon_reason: str,
+        abandoned_from: NodeStatus | None,
+        labels: tuple[str, ...],
+        code_version: str,
     ) -> ExperimentNode:
         """Rebuild a stored experiment and refuse a record that breaks an invariant (UC-06)."""
         node = cls(node_id, title, created_at, parameters, notes, parent_ids)
         results = clean_properties(results)
-        if status is NodeStatus.PLANNED and results:
-            raise ValidationError("A planned experiment cannot have results.")
+        if (status is NodeStatus.ABANDONED) != (abandoned_from in _CAN_BE_ABANDONED):
+            raise ValidationError(
+                "abandoned_from must be planned or in_progress, for abandoned experiments only."
+            )
+        if NodeStatus.PLANNED in (status, abandoned_from) and results:
+            raise ValidationError("An experiment that never started cannot have results.")
         if status is NodeStatus.COMPLETED and not results:
             raise ValidationError("A completed experiment must have at least one result.")
         if (status is NodeStatus.COMPLETED) != (executed_at is not None):
@@ -95,6 +106,9 @@ class ExperimentNode:
         node._results = results
         node._executed_at = executed_at
         node._abandon_reason = abandon_reason.strip()
+        node._abandoned_from = abandoned_from
+        node._labels = clean_labels(labels)
+        node._code_version = code_version
         return node
 
     # Properties. Dictionaries are copies, so a caller cannot get around the guards.
@@ -136,6 +150,18 @@ class ExperimentNode:
         return self._abandon_reason
 
     @property
+    def abandoned_from(self) -> NodeStatus | None:
+        return self._abandoned_from
+
+    @property
+    def labels(self) -> tuple[str, ...]:
+        return self._labels
+
+    @property
+    def code_version(self) -> str:
+        return self._code_version
+
+    @property
     def parent_ids(self) -> tuple[str, ...]:
         return tuple(self._parent_ids)
 
@@ -150,6 +176,10 @@ class ExperimentNode:
     @property
     def can_record_results(self) -> bool:
         return self._status is NodeStatus.IN_PROGRESS
+
+    @property
+    def can_reopen(self) -> bool:
+        return self._status is NodeStatus.ABANDONED
 
     # Lifecycle
 
@@ -167,10 +197,15 @@ class ExperimentNode:
         """Replace the notes, in any state (UC-01 2a)."""
         self._notes = str(notes)
 
-    def start(self) -> None:
-        """PLANNED -> IN_PROGRESS (UC-03)."""
+    def edit_labels(self, labels: tuple[str, ...]) -> None:
+        """Replace the labels, in any state (UC-01 2a). Guard: one word each (INV-9)."""
+        self._labels = clean_labels(labels)
+
+    def start(self, code_version: str = "") -> None:
+        """PLANNED -> IN_PROGRESS (UC-03). Keeps the version of the code that runs (INV-10)."""
         self._require_transition(NodeStatus.IN_PROGRESS)
         self._status = NodeStatus.IN_PROGRESS
+        self._code_version = code_version
 
     def record_results(self, results: dict[str, Any]) -> None:
         """Replace the recorded results (UC-03). Guard: IN_PROGRESS only (INV-4)."""
@@ -196,11 +231,30 @@ class ExperimentNode:
         self._require_transition(NodeStatus.ABANDONED)
         if not reason.strip():
             raise MissingReasonError(f"Say why you are abandoning {self._node_id}.")
+        self._abandoned_from = self._status
         self._status = NodeStatus.ABANDONED
         self._abandon_reason = reason.strip()
 
+    def reopen(self) -> None:
+        """ABANDONED -> the state it was abandoned from (UC-04 2a). Guard: ABANDONED only (INV-5).
+
+        The old reason moves into the notes, so the history of the decision is kept.
+        """
+        if self._abandoned_from is None:
+            raise InvalidTransitionError(
+                f"{self._node_id} is {_words(self._status)}; only an abandoned experiment can be "
+                "reopened."
+            )
+        self._notes = f"{self._notes}\n\nAbandoned earlier: {self._abandon_reason}".lstrip("\n")
+        self._status = self._abandoned_from
+        self._abandoned_from = None
+        self._abandon_reason = ""
+
     def can_transition_to(self, target: NodeStatus) -> bool:
-        """Tell whether the state diagram draws an arrow from the current state to `target`."""
+        """Tell whether starting, completing or abandoning can lead to `target` from here.
+
+        Going back from ABANDONED is `reopen`, see `can_reopen`.
+        """
         return target in _TRANSITIONS[self._status]
 
     def _require_transition(self, target: NodeStatus) -> None:
