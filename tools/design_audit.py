@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 DESIGN = Path(__file__).resolve().parent.parent / "design"
+UTILITIES = {"values", "git_link"}  # modules with functions, drawn as <<utility>>
 
 
 def split_args(text: str) -> list[str]:
@@ -118,7 +119,7 @@ def audit() -> list[str]:
 
     # 4. CRC cards name the same core classes.
     crc = set(re.findall(r"^### (\w+)", read("03_crc_cards.md"), re.M))
-    core = {c for c, d in classes.items() if d["kind"] == "class" and c not in errors} - {"values"}
+    core = {c for c, d in classes.items() if d["kind"] == "class" and c not in errors} - UTILITIES
     for name in sorted(crc ^ core):
         problems.append(f"{name} is in only one of: CRC cards, class diagram")
 
@@ -133,12 +134,12 @@ def audit() -> list[str]:
 
     # 6. Every use case, exception flow, invariant and persistence rule has a test row.
     covered: set[str] = set()
-    for row in re.findall(r"^\| TC-\d+ \| ([^|]+) \|", plan, re.M):
+    for row in re.findall(r"^\| (?:TC|M)-\d+ \| ([^|]+) \|", plan, re.M):
         for part in row.split(","):
             head, *flows = part.split()
             covered.add(head)
             covered |= {f"{head} {flow}" for flow in flows}
-    needed = set(re.findall(r"^\| (INV-\d+|P-\d+) \|", read("01_problem_brief.md"), re.M))
+    needed = set(re.findall(r"^\| (INV-\d+|P-\d+|Q-\d+) \|", read("01_problem_brief.md"), re.M))
     use_case = ""
     for line in cases.splitlines():
         head = re.match(r"## (UC-\d+)", line)

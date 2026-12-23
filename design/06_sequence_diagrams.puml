@@ -40,6 +40,15 @@ opt alternative 2a, edit the notes (any state)
   NotebookService -> ExperimentNode : edit_notes(notes)
   NotebookService -> NodeStorageRepository : save(node)
 end
+opt alternative 2a, edit the labels (any state)
+  UI -> NotebookService : edit_labels(node_id, labels)
+  NotebookService -> ExperimentNode : edit_labels(labels)
+  alt a label has more than one word
+    ExperimentNode --> UI : ValidationError
+  else valid
+    NotebookService -> NodeStorageRepository : save(node)
+  end
+end
 @enduml
 
 @startuml sd_uc02_branch
@@ -81,10 +90,17 @@ participant NotebookService
 participant ExperimentGraph
 participant ExperimentNode
 participant NodeStorageRepository
+participant git_link
 Researcher -> UI : "Start"
 UI -> NotebookService : start(node_id)
 NotebookService -> ExperimentGraph : get_node(node_id)
-NotebookService -> ExperimentNode : start()
+opt a code folder is linked
+  NotebookService -> git_link : read_code_version(folder)
+  alt Git cannot read the folder
+    git_link --> UI : StorageError
+  end
+end
+NotebookService -> ExperimentNode : start(code_version)
 alt node is not PLANNED
   ExperimentNode --> UI : InvalidTransitionError
 else PLANNED
@@ -110,7 +126,7 @@ end
 @enduml
 
 @startuml sd_uc04_abandon
-title UC-04 Abandon an experiment
+title UC-04 Abandon or reopen an experiment
 actor Researcher
 participant "app (NiceGUI)" as UI
 participant NotebookService
@@ -128,6 +144,17 @@ else reason blank
 else allowed
   NotebookService -> NodeStorageRepository : save(node)
   NotebookService --> UI : node is ABANDONED
+end
+opt alternative 2a, reopen
+  Researcher -> UI : "Reopen"
+  UI -> NotebookService : reopen(node_id)
+  NotebookService -> ExperimentNode : reopen()
+  alt node is not ABANDONED
+    ExperimentNode --> UI : InvalidTransitionError
+  else ABANDONED
+    ExperimentNode --> NotebookService : back in the state it was abandoned from
+    NotebookService -> NodeStorageRepository : save(node)
+  end
 end
 @enduml
 
@@ -177,7 +204,7 @@ Researcher -> UI : opens the app
 UI -> NotebookService : open()
 NotebookService -> NodeStorageRepository : load_graph()
 loop every .md file, in id order
-  NodeStorageRepository -> ExperimentNode : restore(node_id, title, created_at, parameters, notes, parent_ids, status, results, executed_at, abandon_reason)
+  NodeStorageRepository -> ExperimentNode : restore(node_id, title, created_at, parameters, notes, parent_ids, status, results, executed_at, abandon_reason, abandoned_from, labels, code_version)
   NodeStorageRepository -> ExperimentGraph : add_node(node)
   opt unreadable, breaks an invariant or closes a cycle
     NodeStorageRepository -> NodeStorageRepository : note in load_issues, skip the file

@@ -22,18 +22,24 @@ class ExperimentNode {
   +results: dict[str, Any] {readOnly}
   +notes: str {readOnly}
   +abandon_reason: str {readOnly}
+  +abandoned_from: NodeStatus | None {readOnly}
+  +labels: tuple[str, ...] {readOnly}
+  +code_version: str {readOnly}
   +parent_ids: tuple[str, ...] {readOnly}
   +child_ids: tuple[str, ...] {readOnly}
   +can_edit_plan: bool {readOnly}
   +can_record_results: bool {readOnly}
+  +can_reopen: bool {readOnly}
   +__init__(node_id: str, title: str, created_at: datetime, parameters: dict[str, Any], notes: str, parent_ids: tuple[str, ...])
-  +{static} restore(node_id: str, title: str, created_at: datetime, parameters: dict[str, Any], notes: str, parent_ids: tuple[str, ...], status: NodeStatus, results: dict[str, Any], executed_at: datetime | None, abandon_reason: str): ExperimentNode
+  +{static} restore(node_id: str, title: str, created_at: datetime, parameters: dict[str, Any], notes: str, parent_ids: tuple[str, ...], status: NodeStatus, results: dict[str, Any], executed_at: datetime | None, abandon_reason: str, abandoned_from: NodeStatus | None, labels: tuple[str, ...], code_version: str): ExperimentNode
   +edit_plan(title: str, parameters: dict[str, Any]): None
   +edit_notes(notes: str): None
-  +start(): None
+  +edit_labels(labels: tuple[str, ...]): None
+  +start(code_version: str): None
   +record_results(results: dict[str, Any]): None
   +complete(at: datetime): None
   +abandon(reason: str): None
+  +reopen(): None
   +can_transition_to(target: NodeStatus): bool
   +branch_child(node_id: str, title: str, created_at: datetime, overrides: dict[str, Any]): ExperimentNode
   +diff_parameters(other: ExperimentNode): dict[str, tuple[Any, Any]]
@@ -58,6 +64,7 @@ class SearchCriteria <<value object>> {
   +keywords: tuple[str, ...]
   +statuses: frozenset[NodeStatus]
   +filters: tuple[PropertyFilter, ...]
+  +labels: frozenset[str]
   +{static} parse(query: str): SearchCriteria
 }
 
@@ -85,17 +92,19 @@ class NodeStorageRepository <<repository>> {
 class NotebookService <<controller>> {
   +nodes: tuple[ExperimentNode, ...] {readOnly}
   +load_issues: tuple[str, ...] {readOnly}
-  +__init__(repository: NodeStorageRepository, clock: Callable[[], datetime])
+  +__init__(repository: NodeStorageRepository, clock: Callable[[], datetime], code_version: Callable[[], str])
   +open(): None
   +get_node(node_id: str): ExperimentNode
   +plan_experiment(title: str, parameters: dict[str, Any], notes: str): ExperimentNode
   +edit_plan(node_id: str, title: str, parameters: dict[str, Any]): None
   +edit_notes(node_id: str, notes: str): None
+  +edit_labels(node_id: str, labels: tuple[str, ...]): None
   +branch_experiment(parent_id: str, title: str, overrides: dict[str, Any]): ExperimentNode
   +start(node_id: str): None
   +record_results(node_id: str, results: dict[str, Any]): None
   +complete(node_id: str): None
   +abandon(node_id: str, reason: str): None
+  +reopen(node_id: str): None
   +link_parent(node_id: str, parent_id: str): None
   +unlink_parent(node_id: str, parent_id: str): None
   +search(query: str): list[ExperimentNode]
@@ -106,7 +115,13 @@ class values <<utility>> {
   +{static} parse_scalar(text: str): Any
   +{static} format_scalar(value: Any): str
   +{static} clean_properties(properties: dict[str, Any]): dict[str, Any]
+  +{static} clean_labels(labels: tuple[str, ...]): tuple[str, ...]
 }
+
+class git_link <<utility>> {
+  +{static} read_code_version(folder: Path): str
+}
+note bottom of git_link : The app passes this function to\nNotebookService as code_version
 
 ExperimentGraph "1" *-- "0..*" ExperimentNode : holds
 ExperimentNode "0..*" --> "0..*" ExperimentNode : parent of

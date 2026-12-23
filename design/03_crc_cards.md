@@ -5,8 +5,8 @@ Seven core classes. `NodeStatus` is an enumeration, and the exceptions are liste
 ### ExperimentNode (Information Holder with behaviour)
 | Responsibilities | Collaborators |
 |---|---|
-| Know its id, title, times, status, parameters, results, notes and parents | NodeStatus |
-| Guard its own lifecycle: start, record results, complete, abandon | |
+| Know its id, title, times, status, parameters, results, labels, notes, code version and parents | NodeStatus |
+| Guard its own lifecycle: start, record results, complete, abandon, reopen | |
 | Refuse changes to locked parameters and results | |
 | Create a `PLANNED` child that inherits its parameters | |
 | Say which parameters differ from another node | |
@@ -23,7 +23,7 @@ Seven core classes. `NodeStatus` is an enumeration, and the exceptions are liste
 ### SearchCriteria (Information Holder)
 | Responsibilities | Collaborators |
 |---|---|
-| Hold the keywords, statuses and property filters of one search | PropertyFilter, NodeStatus |
+| Hold the keywords, labels, statuses and property filters of one search | PropertyFilter, NodeStatus |
 | Read a typed query, and reject a malformed one | |
 
 ### PropertyFilter (Information Holder)
@@ -54,6 +54,8 @@ Seven core classes. `NodeStatus` is an enumeration, and the exceptions are liste
 ## Where the decisions sit
 - State rules live in `ExperimentNode`, not in the service, so no caller can bypass them.
 - Link rules live in `ExperimentGraph`, because a single node cannot see a cycle.
+- `git_link` reads the current commit. It is a helper function, not a class: the service receives it like
+  the clock, so the domain works without Git and tests need no repository.
 - `NotebookService` only coordinates. If a rule shows up there, it is in the wrong class.
 
 ## Exceptions

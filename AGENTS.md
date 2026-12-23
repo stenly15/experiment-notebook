@@ -33,4 +33,5 @@ mismatch. Do not change the design to match the code without a separate commit t
 
 ## Checkpoints
 `M1` commit, then tags `m2-design-freeze`, `m3-domain-verified`, `m4-final-submission`. No file in
-`src/` before `m2-design-freeze`.
+`src/` before `m2-design-freeze`. The interview changed the design once more: tag
+`m2b-interview-update`, again before the code.
