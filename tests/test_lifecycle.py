@@ -129,12 +129,14 @@ ACTIONS = {
     "start": lambda service, node_id: service.start(node_id),
     "complete": lambda service, node_id: service.complete(node_id),
     "abandon": lambda service, node_id: service.abandon(node_id, "a reason"),
+    "reopen": lambda service, node_id: service.reopen(node_id),
 }
 LEGAL = {
     (S.PLANNED, "start"),
     (S.PLANNED, "abandon"),
     (S.IN_PROGRESS, "complete"),
     (S.IN_PROGRESS, "abandon"),
+    (S.ABANDONED, "reopen"),
 }
 ILLEGAL = [(status, action) for status in S for action in ACTIONS if (status, action) not in LEGAL]
 
@@ -192,3 +194,56 @@ def test_tc29_notes_can_be_edited_in_any_state(service, reopen, in_state, status
     node = in_state(status)
     service.edit_notes(node.node_id, "Later insight")
     assert reopen().get_node(node.node_id).notes == "Later insight"
+
+
+@pytest.mark.parametrize("status", [S.PLANNED, S.IN_PROGRESS])
+def test_tc34_reopen_returns_to_the_earlier_state(service, reopen, in_state, status):
+    node = in_state(status)
+    service.edit_notes(node.node_id, "My notes")
+    if status is S.IN_PROGRESS:
+        service.record_results(node.node_id, {"loss": 2.5})
+    results = node.results
+    service.abandon(node.node_id, "No GPU")
+    assert node.abandoned_from is status
+    after_restart = reopen()
+    after_restart.reopen(node.node_id)
+    again = reopen().get_node(node.node_id)
+    assert (again.status, again.results) == (status, results)
+    assert (again.abandon_reason, again.abandoned_from, again.can_reopen) == ("", None, False)
+    assert again.notes == "My notes\n\nAbandoned earlier: No GPU"
+
+
+@pytest.mark.parametrize("status", [S.PLANNED, S.IN_PROGRESS, S.COMPLETED])
+def test_tc35_only_an_abandoned_run_can_be_reopened(service, in_state, status):
+    node = in_state(status)
+    assert not node.can_reopen
+    with pytest.raises(InvalidTransitionError):
+        service.reopen(node.node_id)
+    assert (node.status, node.notes) == (status, "")
+
+
+def test_tc35_reopening_does_not_unlock_parameters(service, in_state):
+    node = in_state(S.IN_PROGRESS)
+    service.abandon(node.node_id, "No GPU")
+    service.reopen(node.node_id)
+    with pytest.raises(ParametersLockedError):
+        service.edit_plan(node.node_id, "Changed", {"lr": 9})
+    service.record_results(node.node_id, {"accuracy": 0.9})
+    service.complete(node.node_id)
+    assert node.status is S.COMPLETED
+
+
+@pytest.mark.parametrize("status", list(S))
+def test_tc36_labels_in_any_state(service, reopen, in_state, status):
+    node = in_state(status)
+    service.edit_labels(node.node_id, ("best", "v2", "Best"))
+    assert reopen().get_node(node.node_id).labels == ("best", "v2")
+
+
+@pytest.mark.parametrize("label", ["", "two words", "a,b", "a=b", 'quo"te', 3])
+def test_tc36_a_label_is_one_word(service, in_state, label):
+    node = in_state(S.PLANNED)
+    service.edit_labels(node.node_id, ("best",))
+    with pytest.raises(ValidationError):
+        service.edit_labels(node.node_id, ("other", label))
+    assert node.labels == ("best",)

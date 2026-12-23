@@ -9,14 +9,15 @@ from pathlib import Path
 import pytest
 
 from src.domain import NodeStatus, ValidationError
-from src.ui.forms import from_text, to_text
+from src.ui.app import host
+from src.ui.forms import from_text, to_labels, to_text
 from src.ui.mermaid_view import to_mermaid
 
 ROOT = Path(__file__).resolve().parent.parent
 UI_FILES = sorted((ROOT / "src" / "ui").glob("*.py"))
 CHANGES_A_NODE = {
     "edit_plan", "edit_notes", "start", "record_results", "complete", "abandon", "branch_child",
-    "restore", "add_node", "add_link", "remove_link", "save",
+    "restore", "add_node", "add_link", "remove_link", "save", "reopen", "edit_labels",
 }
 
 
@@ -86,6 +87,16 @@ def test_tc32_form_text_round_trip():
     for bad in ("lr 0.1", "lr = 1\nlr = 2"):
         with pytest.raises(ValidationError):
             from_text(bad)
+
+
+def test_tc36_labels_are_typed_as_words():
+    assert to_labels(" best, needs-check  v2 ") == ("best", "needs-check", "v2")
+    assert to_labels("  ") == ()
+
+
+def test_tc41_open_to_the_network_only_on_request():
+    assert host(network=False) == "127.0.0.1"
+    assert host(network=True) == "0.0.0.0"
 
 
 def test_every_row_of_the_test_plan_has_a_test():

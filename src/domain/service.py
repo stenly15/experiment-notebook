@@ -21,10 +21,15 @@ class NotebookService:
     """The only entry point for the interface."""
 
     def __init__(
-        self, repository: NodeStorageRepository, clock: Callable[[], datetime] = _now
+        self,
+        repository: NodeStorageRepository,
+        clock: Callable[[], datetime] = _now,
+        code_version: Callable[[], str] = str,
     ) -> None:
+        """`code_version` tells which code a run uses; the default, `str`, returns no version."""
         self._repository = repository
         self._clock = clock
+        self._code_version = code_version
         self._graph = ExperimentGraph()
 
     @property
@@ -64,6 +69,12 @@ class NotebookService:
         node.edit_notes(notes)
         self._save(node)
 
+    def edit_labels(self, node_id: str, labels: tuple[str, ...]) -> None:
+        """Change the labels in any state (UC-01 2a)."""
+        node = self.get_node(node_id)
+        node.edit_labels(labels)
+        self._save(node)
+
     def branch_experiment(
         self, parent_id: str, title: str, overrides: dict[str, Any]
     ) -> ExperimentNode:
@@ -75,9 +86,9 @@ class NotebookService:
         return child
 
     def start(self, node_id: str) -> None:
-        """Start a planned run (UC-03)."""
+        """Start a planned run and store the version of the linked code, if any (UC-03)."""
         node = self.get_node(node_id)
-        node.start()
+        node.start(self._code_version())
         self._save(node)
 
     def record_results(self, node_id: str, results: dict[str, Any]) -> None:
@@ -96,6 +107,12 @@ class NotebookService:
         """Give up a run and keep the reason (UC-04)."""
         node = self.get_node(node_id)
         node.abandon(reason)
+        self._save(node)
+
+    def reopen(self, node_id: str) -> None:
+        """Take back the decision to abandon a run (UC-04 2a)."""
+        node = self.get_node(node_id)
+        node.reopen()
         self._save(node)
 
     def link_parent(self, node_id: str, parent_id: str) -> None:

@@ -19,8 +19,9 @@ from src.domain import (
     NotebookError,
     NotebookService,
     format_scalar,
+    read_code_version,
 )
-from src.ui.forms import from_text, to_text
+from src.ui.forms import from_text, to_labels, to_text
 from src.ui.mermaid_view import STATUS_STYLE, label, mermaid_ids, to_mermaid
 
 STYLE = """
@@ -33,8 +34,25 @@ body { background: #f3f5f8; color: #1c2733; }
 .mono textarea { font-family: ui-monospace, Consolas, Menlo, monospace; font-size: 13px; }
 .panel .q-btn, .panel .q-field, .panel .nicegui-grid { flex-shrink: 0; }
 .nicegui-content { padding: 0; gap: 0; }
+.app-bar { flex-wrap: nowrap; }
+.workspace { flex-wrap: nowrap; align-items: stretch; height: calc(100vh - 66px); }
+.side { width: 250px; flex: none; }
+.graph { min-width: 0; flex-grow: 1; }
+.inspector { width: 400px; flex: none; }
+/* Phone (Q-1): one column, the search bar on its own line, larger targets for a finger. */
+@media (max-width: 900px) {
+  .app-bar { flex-wrap: wrap; }
+  .app-title { flex-grow: 1; }
+  .search { order: 1; width: 100%; }
+  .workspace { flex-direction: column; height: auto; }
+  .side, .graph, .inspector { width: 100%; }
+  .side { max-height: 40vh; }
+  .graph { max-height: 70vh; }
+  .q-btn { min-height: 40px; }
+  .q-field input, .q-field textarea { font-size: 16px; }
+}
 """
-SEARCH_HELP = 'status:planned   lr<0.01   result.accuracy>=0.9   "early stopping"'
+SEARCH_HELP = 'label:best   status:planned   lr<0.01   accuracy>=0.9   "early stopping"'
 
 
 class NotebookPage:
@@ -51,12 +69,16 @@ class NotebookPage:
         ui.add_css(STYLE)
         # Outside the inspector: a refresh of the inspector must not close a dialog with typed text.
         self.dialog_area = ui.element("div")
-        with ui.row().classes("w-full items-center no-wrap gap-4 px-4 py-3 bg-white border-b border-slate-200"):
-            ui.label("Experiment notebook").classes("text-lg font-semibold whitespace-nowrap")
+        with ui.row().classes(
+            "app-bar w-full items-center gap-4 px-4 py-3 bg-white border-b border-slate-200"
+        ):
+            ui.label("Experiment notebook").classes(
+                "app-title text-lg font-semibold whitespace-nowrap"
+            )
             self.search_box = (
                 ui.input(placeholder=SEARCH_HELP, on_change=lambda e: self.search(e.value))
                 .props('outlined dense clearable debounce=250 aria-label="Search experiments"')
-                .classes("grow")
+                .classes("search grow")
                 .without_auto_validation()  # the service checks the query, see `search`
             )
             ui.button("Plan experiment", icon="add", on_click=self.plan_dialog).props(
@@ -65,14 +87,12 @@ class NotebookPage:
             ui.button(icon="refresh", on_click=self.reload).props(
                 'flat round dense aria-label="Read the files again"'
             ).tooltip("Read the files again")
-        with ui.row().classes("w-full no-wrap items-stretch gap-3 p-3").style(
-            "height: calc(100vh - 66px)"
-        ):
-            with ui.column().classes("panel p-3 gap-1 overflow-auto").style("width:250px;flex:none"):
+        with ui.row().classes("workspace w-full gap-3 p-3"):
+            with ui.column().classes("panel side p-3 gap-1 overflow-auto flex-nowrap"):
                 self.sidebar()
-            with ui.column().classes("panel p-3 gap-2 grow overflow-auto").style("min-width:0"):
+            with ui.column().classes("panel graph p-3 gap-2 overflow-auto flex-nowrap"):
                 self.graph()
-            with ui.column().classes("panel p-4 gap-3 overflow-auto").style("width:400px;flex:none"):
+            with ui.column().classes("panel inspector p-4 gap-3 overflow-auto flex-nowrap"):
                 self.inspector()
 
     # What every action goes through
@@ -106,7 +126,12 @@ class NotebookPage:
         self.inspector.refresh()
 
     def select(self, node_id: str) -> None:
-        self.run(lambda: setattr(self, "selected", node_id))
+        if self.run(lambda: setattr(self, "selected", node_id)):
+            # On a phone the inspector is below the graph, so bring it into view.
+            ui.run_javascript(
+                "if (window.innerWidth <= 900) setTimeout(() => document.querySelector("
+                "'.inspector').scrollIntoView({behavior: 'smooth'}), 100)"
+            )
 
     def reload(self) -> None:
         self.run(self.service.open, "Files read again")
@@ -218,6 +243,12 @@ class NotebookPage:
                     "flat no-caps dense color=grey-8 padding='4px 12px'"
                 )
 
+            if node.can_reopen:
+                ui.button(
+                    "Reopen",
+                    on_click=lambda: self.run(lambda: self.service.reopen(node_id), "Reopened"),
+                ).props("unelevated no-caps dense color=blue-8 padding='4px 12px'")
+
     def plan_section(self, node: ExperimentNode) -> None:
         if node.can_edit_plan:
             title = ui.input("Title", value=node.title).props("outlined dense").classes("w-full")
@@ -257,8 +288,19 @@ class NotebookPage:
         if node.abandon_reason:
             ui.label(f"Abandoned because: {node.abandon_reason}").classes("text-sm")
         ui.label(f"Created {node.created_at:%d %b %Y, %H:%M}").classes("quiet")
+        if node.code_version:
+            ui.label(f"Code: {node.code_version}").classes("quiet break-words")
 
     def notes_section(self, node: ExperimentNode) -> None:
+        labels = (
+            ui.input("Labels", value=" ".join(node.labels), placeholder="best needs-check")
+            .props('outlined dense hint="One word each, separated by spaces"')
+            .classes("w-full")
+        )
+        self.save_when_changed(
+            lambda: labels.value,
+            lambda: self.service.edit_labels(node.node_id, to_labels(labels.value or "")),
+        )
         notes = (
             ui.textarea("Notes (Markdown)", value=node.notes)
             .props("outlined dense autogrow")
@@ -267,7 +309,7 @@ class NotebookPage:
         self.save_when_changed(
             lambda: notes.value, lambda: self.service.edit_notes(node.node_id, notes.value or "")
         )
-        self.save_button("Save notes")
+        self.save_button("Save labels and notes")
 
     def links_section(self, node: ExperimentNode) -> None:
         ui.label("Builds on").classes("heading")
@@ -340,7 +382,7 @@ class NotebookPage:
     # Dialogs
 
     def plan_dialog(self) -> None:
-        with self.dialog_area, ui.dialog() as dialog, ui.card().classes("w-[460px] gap-3"):
+        with self.dialog_area, ui.dialog() as dialog, ui.card().classes("w-[460px] max-w-full gap-3"):
             ui.label("Plan experiment").classes("text-base font-semibold")
             title = ui.input("Title").props("outlined dense autofocus").classes("w-full")
             parameters = self.property_box("Parameters", {})
@@ -356,7 +398,7 @@ class NotebookPage:
         dialog.open()
 
     def branch_dialog(self, parent_id: str) -> None:
-        with self.dialog_area, ui.dialog() as dialog, ui.card().classes("w-[460px] gap-3"):
+        with self.dialog_area, ui.dialog() as dialog, ui.card().classes("w-[460px] max-w-full gap-3"):
             ui.label(f"Branch from {parent_id}").classes("text-base font-semibold")
             title = ui.input("Title").props("outlined dense autofocus").classes("w-full")
             changes = self.property_box("Parameters to change", {})
@@ -375,9 +417,9 @@ class NotebookPage:
         dialog.open()
 
     def abandon_dialog(self, node_id: str) -> None:
-        with self.dialog_area, ui.dialog() as dialog, ui.card().classes("w-[460px] gap-3"):
+        with self.dialog_area, ui.dialog() as dialog, ui.card().classes("w-[460px] max-w-full gap-3"):
             ui.label(f"Abandon {node_id}").classes("text-base font-semibold")
-            ui.label("It stays in the graph with your reason. This cannot be undone.").classes("quiet")
+            ui.label("It stays in the graph with your reason, and you can reopen it later.").classes("quiet")
             reason = ui.textarea("Reason").props("outlined dense autogrow autofocus").classes("w-full")
             self.dialog_buttons(
                 dialog, "Abandon", lambda: self.service.abandon(node_id, reason.value or "")
@@ -399,13 +441,34 @@ def _shown(value: object) -> str:
     return "not set" if value is None else format_scalar(value)
 
 
+def host(network: bool) -> str:
+    """Only this computer by default; every device on the local network if asked for (Q-2)."""
+    return "0.0.0.0" if network else "127.0.0.1"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Graph-based experimenters' notebook")
     parser.add_argument("--folder", type=Path, default=Path("notebook"), help="notebook folder")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--no-browser", action="store_true", help="do not open a browser window")
+    parser.add_argument(
+        "--code", type=Path, help="Git folder of your research code; each run stores its commit"
+    )
+    parser.add_argument(
+        "--network",
+        action="store_true",
+        help="let your phone open the app over the local network (there is no password)",
+    )
     options = parser.parse_args()
-    service = NotebookService(NodeStorageRepository(options.folder))
+    repository = NodeStorageRepository(options.folder)
+    if options.code:
+        try:
+            print(f"Linked code: {read_code_version(options.code)}")
+        except NotebookError as error:
+            parser.error(str(error))
+        service = NotebookService(repository, code_version=lambda: read_code_version(options.code))
+    else:
+        service = NotebookService(repository)
     service.open()
 
     @ui.page("/")
@@ -414,7 +477,7 @@ def main() -> None:
 
     ui.run(
         title="Experiment notebook",
-        host="127.0.0.1",  # one researcher on this computer (A8), not open to the network
+        host=host(options.network),
         port=options.port,
         show=not options.no_browser,
         reload=False,

@@ -14,6 +14,7 @@ _FLOAT = re.compile(r"[+-]?(\d+\.\d*|\.\d+|\d+(?=[eE]))([eE][+-]?\d+)?")
 _SPECIAL_FLOAT = re.compile(r"[+-]?(nan|inf)", re.IGNORECASE)
 # YAML 1.1 reads 1e-4 and 1.5e3 as text, although every researcher means a number.
 _EXPONENT = re.compile(r"[+-]?\d+(\.\d*)?[eE][+-]?\d+")
+_LABEL = re.compile(r"""[^\s,<>="']+""")
 _NAME = re.compile(r"""[^\s=<>!:"']+""")
 
 
@@ -65,6 +66,18 @@ def clean_properties(properties: dict[str, Any]) -> dict[str, Any]:
             )
         cleaned[name] = _clean_value(name, value)
     return cleaned
+
+
+def clean_labels(labels: tuple[str, ...]) -> tuple[str, ...]:
+    """Return the labels without duplicates; upper and lower case count as the same (INV-9)."""
+    cleaned: dict[str, str] = {}
+    for label in labels:
+        if not isinstance(label, str) or not _LABEL.fullmatch(label):
+            raise ValidationError(
+                f"'{label}' cannot be a label. Use one word, for example best or needs-check."
+            )
+        cleaned.setdefault(label.casefold(), label)
+    return tuple(cleaned.values())
 
 
 def _clean_value(name: str, value: Any) -> Any:

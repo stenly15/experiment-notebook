@@ -38,6 +38,19 @@ at least one test whose name starts with its id, for example `test_tc14_...`.
 | TC-31 | Decoupling | Inspect the imports and assignments in `src/ui` | No file access, no change to a node except through the service |
 | TC-32 | UI | Mermaid text for a graph with awkward titles | Every node, edge and status class is present; titles are escaped |
 | TC-33 | P-5 | A file with a Python object tag in its YAML | Skipped and reported; nothing is executed |
+| TC-34 | UC-04 2a, INV-5 | Abandon a planned and a started run, then reopen each | Back in the state it came from, also after a reload; results kept; the old reason is in the notes |
+| TC-35 | UC-04 2x, INV-3 | Reopen a node that is not abandoned; reopen a started run and edit its plan | `InvalidTransitionError`; `ParametersLockedError` |
+| TC-36 | UC-01 1x, INV-9 | Edit labels in each state; use a label with a space | Saved without duplicates; `ValidationError`, labels unchanged |
+| TC-37 | UC-06 | Search with `label:` and with a label as a plain word | Only runs with that label |
+| TC-38 | UC-03, INV-10 | Start a run while a code folder is linked | The current commit is stored, and later commits do not change it |
+| TC-39 | UC-03 1y | Start a run when the linked folder is not a Git repository | `StorageError`, the node stays `PLANNED` |
+| TC-40 | P-4 | Open an abandoned run saved before `abandoned_from` existed | It loads; reopening returns it to `IN_PROGRESS`, so its parameters stay locked |
+| TC-41 | Q-2 | Start the app with and without the network option | It listens only on this computer unless the option is given |
+
+## Manual checks
+| ID | Covers | Check |
+|---|---|---|
+| M-01 | Q-1 | On a 390 px wide screen: plan, branch, start, complete, abandon, reopen, label and search. Nothing is cut off, and the page does not scroll sideways |
 
 **Mutation check for the demo:** comment out any one guard in `src/domain`, run `pytest`, and at
 least one test fails. The table of guards and tests is in `docs/demo_script.md`.

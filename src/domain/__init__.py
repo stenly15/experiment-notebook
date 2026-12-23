@@ -13,12 +13,13 @@ from .errors import (
     StorageError,
     ValidationError,
 )
+from .git_link import read_code_version
 from .graph import ExperimentGraph
 from .node import ExperimentNode, NodeStatus
 from .repository import NodeStorageRepository
 from .search import GraphSearchEngine, PropertyFilter, SearchCriteria
 from .service import NotebookService
-from .values import clean_properties, format_scalar, parse_scalar
+from .values import clean_labels, clean_properties, format_scalar, parse_scalar
 
 __all__ = [
     "CycleDetectedError",
@@ -40,7 +41,9 @@ __all__ = [
     "SearchCriteria",
     "StorageError",
     "ValidationError",
+    "clean_labels",
     "clean_properties",
     "format_scalar",
     "parse_scalar",
+    "read_code_version",
 ]

@@ -12,7 +12,7 @@ from src.domain import NodeStatus, StorageError
 
 FIELDS = [
     "node_id", "title", "status", "created_at", "executed_at", "parameters", "results",
-    "notes", "abandon_reason", "parent_ids",
+    "notes", "abandon_reason", "abandoned_from", "labels", "code_version", "parent_ids",
 ]
 
 
@@ -73,6 +73,7 @@ def test_tc21_round_trip_of_all_states(service, reopen, in_state):
     service.edit_notes(nodes[0].node_id, "# Heading\n\n- item")
     service.branch_experiment(nodes[2].node_id, "Child", {"opt": "adam", "sizes": [1, 2]})
     service.link_parent("exp-005", nodes[0].node_id)
+    service.edit_labels("exp-005", ("best", "v2"))
     assert snapshot(reopen()) == snapshot(service)
     assert reopen().load_issues == ()
 
@@ -122,6 +123,16 @@ BAD_RECORDS = {
     "planned with results": {"results": {"accuracy": 1}},
     "abandoned without reason": {"status": "abandoned"},
     "unknown status": {"status": "done"},
+    "abandoned from a final state": {
+        "status": "abandoned", "abandon_reason": "x", "abandoned_from": "completed",
+    },
+    "planned but abandoned from": {"abandoned_from": "planned"},
+    "never started but has results": {
+        "status": "abandoned", "abandon_reason": "x", "abandoned_from": "planned",
+        "results": {"loss": 1},
+    },
+    "label with a space": {"labels": ["two words"]},
+    "labels not a list": {"labels": "best"},
     "other id than the file": {"node_id": "exp-009"},
     "own parent": {"parent_ids": ["exp-002"]},
     "path as parent": {"parent_ids": ["../secret"]},
@@ -194,3 +205,13 @@ def test_tc33_python_tags_are_not_executed(folder, reopen, tmp_path):
     assert not marker.exists()
     assert service.nodes == ()
     assert len(service.load_issues) == 1
+
+
+def test_tc40_abandoned_file_without_its_earlier_state(folder, reopen):
+    write(folder, "exp-001", status="abandoned", abandon_reason="Diverged", parameters={"lr": 1})
+    service = reopen()
+    assert service.load_issues == ()
+    service.reopen("exp-001")
+    node = reopen().get_node("exp-001")
+    assert node.status is NodeStatus.IN_PROGRESS
+    assert not node.can_edit_plan

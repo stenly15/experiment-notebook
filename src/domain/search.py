@@ -7,9 +7,9 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from .errors import InvalidQueryError
+from .errors import InvalidQueryError, ValidationError
 from .node import ExperimentNode, NodeStatus
-from .values import format_scalar, parse_scalar
+from .values import clean_labels, format_scalar, parse_scalar
 
 _COMPARE = {"<": op.lt, "<=": op.le, ">": op.gt, ">=": op.ge}
 _TOKEN = re.compile(r'(?:[^\s"]|"[^"]*")+')
@@ -45,25 +45,30 @@ class SearchCriteria:
     keywords: tuple[str, ...] = ()
     statuses: frozenset[NodeStatus] = frozenset()
     filters: tuple[PropertyFilter, ...] = ()
+    labels: frozenset[str] = frozenset()
 
     @classmethod
     def parse(cls, query: str) -> SearchCriteria:
-        """Read a typed query such as `status:planned lr<=0.01 "early stopping"` (UC-06)."""
+        """Read a typed query such as `label:best lr<=0.01 "early stopping"` (UC-06)."""
         if query.count('"') % 2:
             raise InvalidQueryError('A quotation mark (") is not closed.')
         keywords: list[str] = []
         statuses: set[NodeStatus] = set()
         filters: list[PropertyFilter] = []
+        labels: set[str] = set()
         for token in _TOKEN.findall(query):
             if token.startswith('"'):
                 keywords.append(token.replace('"', ""))
             elif token.lower().startswith("status:"):
                 statuses |= {_parse_status(name) for name in token[7:].split(",")}
+            elif token.lower().startswith("label:"):
+                labels.add(_parse_label(token[6:]))
             elif re.search("[<>=]", token):
                 filters.append(_parse_condition(token))
             else:
                 keywords.append(token.replace('"', ""))
-        return cls(tuple(k for k in keywords if k.strip()), frozenset(statuses), tuple(filters))
+        words = tuple(keyword for keyword in keywords if keyword.strip())
+        return cls(words, frozenset(statuses), tuple(filters), frozenset(labels))
 
 
 class GraphSearchEngine:
@@ -78,6 +83,8 @@ class GraphSearchEngine:
     def _matches(self, node: ExperimentNode, criteria: SearchCriteria) -> bool:
         if criteria.statuses and node.status not in criteria.statuses:
             return False
+        if not criteria.labels <= {label.casefold() for label in node.labels}:
+            return False
         if not all(condition.matches(node) for condition in criteria.filters):
             return False
         text = _full_text(node)
@@ -85,12 +92,15 @@ class GraphSearchEngine:
 
 
 def _full_text(node: ExperimentNode) -> str:
-    """Everything a researcher can read on a node: id, title, notes, reason, names and values."""
+    """Everything a researcher can read on a node: id, title, labels, notes, reason, code
+    version, names and values.
+    """
     properties = [
         f"{name} {format_scalar(value)}"
         for name, value in [*node.parameters.items(), *node.results.items()]
     ]
-    parts = [node.node_id, node.title, node.notes, node.abandon_reason, *properties]
+    parts = [node.node_id, node.title, *node.labels, node.notes, node.abandon_reason]
+    parts += [node.code_version, *properties]
     return "\n".join(parts).casefold()
 
 
@@ -100,6 +110,13 @@ def _parse_status(name: str) -> NodeStatus:
     except ValueError:
         options = ", ".join(status.value for status in NodeStatus)
         raise InvalidQueryError(f"'{name}' is not a status. Use one of: {options}.") from None
+
+
+def _parse_label(name: str) -> str:
+    try:
+        return clean_labels((name,))[0].casefold()
+    except ValidationError:
+        raise InvalidQueryError("Write the label after label: (for example label:best).") from None
 
 
 def _parse_condition(token: str) -> PropertyFilter:

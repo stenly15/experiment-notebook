@@ -5,13 +5,14 @@ hide empty description
 
 [*] --> PLANNED : new or branch_child
 PLANNED --> PLANNED : edit_plan(title, parameters)
-PLANNED --> IN_PROGRESS : start()
+PLANNED --> IN_PROGRESS : start(code_version)
 IN_PROGRESS --> IN_PROGRESS : record_results(results)
 IN_PROGRESS --> COMPLETED : complete(at) [results not empty] / executed_at = at
 PLANNED --> ABANDONED : abandon(reason) [reason not blank]
 IN_PROGRESS --> ABANDONED : abandon(reason) [reason not blank]
 COMPLETED --> [*]
-ABANDONED --> [*]
+ABANDONED --> PLANNED : reopen() [abandoned from PLANNED]
+ABANDONED --> IN_PROGRESS : reopen() [abandoned from IN_PROGRESS]
 
 note left of PLANNED
   results are empty (INV-4)
@@ -26,6 +27,6 @@ note bottom of ABANDONED
   event not drawn here -> InvalidTransitionError
   complete without results -> MissingResultsError
   abandon without reason -> MissingReasonError
-  edit_notes(notes) is allowed in every state
+  edit_notes(notes) and edit_labels(labels) are allowed in every state
 end note
 @enduml
